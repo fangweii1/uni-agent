@@ -39,9 +39,9 @@ class StatisticEvent:
     The three Balancer hook points do not share a stable ``replica_id`` and differ
     in arity, so they cannot be forced into ``(raw, replica_id)``:
 
-    - ``on_acquire(request_id, chosen, prompt_ids)``  → two strings + a token list
-    - ``on_release(server_id, request_id)``           → string + optional id
-    - ``on_servers_removed(ids)``                     → list[str], not bytes/str
+    - ``on_acquire(request_id, chosen, prompt_ids)``        → two strings + a token list
+    - ``on_release(server_id, request_id, response_ids)``   → string + optional id + optional tokens
+    - ``on_servers_removed(ids)``                           → list[str], not bytes/str
 
     Attributes:
         event: Hook name — ``"on_acquire"`` / ``"on_release"`` /
@@ -56,6 +56,10 @@ class StatisticEvent:
             length from them and resolves the dispatch's block-hash chain to
             pin its blocks on the chosen replica (the router's held-block
             account). Set on ``on_acquire`` only.
+        response_ids: Optional generated token ids forwarded on ``on_release``
+            so DataStore can unpin only this trajectory's decode branch when
+            multiple concurrent requests share a prompt tail. ``None`` when
+            not provided by the caller.
     """
 
     event: str
@@ -63,6 +67,7 @@ class StatisticEvent:
     replica_id: str | None = None
     server_ids: tuple[str, ...] = ()
     prompt_ids: tuple[int, ...] = ()
+    response_ids: tuple[int, ...] | None = None
 
 
 class CallbackTransport(Transport):
@@ -102,12 +107,17 @@ class CallbackTransport(Transport):
                 "",
             )
 
-        def _on_release(server_id: str, request_id: str | None = None) -> None:
+        def _on_release(
+            server_id: str,
+            request_id: str | None = None,
+            response_ids: list[int] | None = None,
+        ) -> None:
             handler(
                 StatisticEvent(
                     "on_release",
                     replica_id=server_id,
                     request_id=request_id,
+                    response_ids=tuple(response_ids) if response_ids is not None else None,
                 ),
                 "",
             )

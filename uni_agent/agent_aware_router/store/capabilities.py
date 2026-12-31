@@ -170,6 +170,10 @@ class KVState:
         """Clear residency while preserving live request pins and stream readiness."""
         self._kv.clear_resident_blocks(replica_id)
 
+    def is_replica_gated(self, replica_id: str) -> bool:
+        """Return True while ``replica_id`` is gated for residency rebuild."""
+        return self._kv.is_replica_gated(replica_id)
+
     def get_kv_block_count(self) -> int:
         """Return the number of unique block hashes currently cached."""
         return len(self._kv.replicas_by_block)

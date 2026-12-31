@@ -22,7 +22,7 @@ from typing import Any
 
 from ..insight.collector import CollectorObserver, UpdateObserver
 from ..store.data_store import DataStore
-from ..types import InflightUpdate
+from ..types import InflightUpdate, Layer
 from .parse import KVCacheUpdate, MetricsUpdate, StickyUpdate
 
 logger = logging.getLogger(__name__)
@@ -66,9 +66,14 @@ class StoreUpdater:
         for layer, hashes in update.remove_blocks.items():
             if hashes:
                 self._kv.remove_kv_blocks(update.replica_id, hashes, layer=layer)
+        gpu_removed = update.remove_blocks.get(Layer.GPU)
+        if gpu_removed:
+            self._inflight.on_kv_blocks_removed(update.replica_id, gpu_removed)
         for layer, hashes in update.add_blocks.items():
             if hashes:
                 self._kv.add_kv_blocks(update.replica_id, hashes, layer=layer)
+        if update.stored_gpu_edges:
+            self._inflight.on_kv_blocks_stored(update.replica_id, update.stored_gpu_edges)
 
         self._observer.on_kv_applied(update)
 

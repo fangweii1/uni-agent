@@ -26,3 +26,4 @@ class InflightUpdate:
     node_id: str
     request_id: str | None = None
     prompt_ids: tuple[int, ...] = ()
+    response_ids: tuple[int, ...] | None = None

@@ -303,14 +303,26 @@ class KVCAwareBalancer:
             "collectors": collector_status() if callable(collector_status) else [],
         }
 
-    def release_server(self, server_id: str, request_id: str | None = None) -> None:
+    def release_server(
+        self,
+        server_id: str,
+        request_id: str | None = None,
+        response_ids: list[int] | None = None,
+    ) -> None:
         """Release a named dispatch or consume one matching anonymous acquire.
 
         Without a dispatch generation, a delayed release on the same replica
         cannot be distinguished from the current turn's release. Named callers
         must forward request_id and preserve per-request callback ordering.
+        Callers may optionally forward ``response_ids`` to immediately unpin
+        only this trajectory's decode branch in the inflight pin book when
+        concurrent requests share a prompt tail; omitting ``response_ids``
+        falls back to co-managed shared-tree release.
         """
-        self._fire("on_account_release", server_id, request_id, required=True)
+        if response_ids is None:
+            self._fire("on_account_release", server_id, request_id, required=True)
+        else:
+            self._fire("on_account_release", server_id, request_id, response_ids, required=True)
         if request_id is None:
             self._release_anonymous(server_id)
         elif self._active_requests.get(request_id) == server_id:
@@ -318,7 +330,10 @@ class KVCAwareBalancer:
             self._inflight[server_id] -= 1
         # Still notify collectors: removed replicas no longer count toward drain,
         # but their outstanding store bookings may need this release for cleanup.
-        self._fire("on_release", server_id, request_id)
+        if response_ids is None:
+            self._fire("on_release", server_id, request_id)
+        else:
+            self._fire("on_release", server_id, request_id, response_ids)
 
     def _release_anonymous(self, server_id: str) -> None:
         # DataStore consumes anonymous bookings in FIFO order. Releases for

@@ -32,5 +32,10 @@ class InflightParser(Parser):
         if raw_data.event == "on_acquire":
             return InflightUpdate("acquire", raw_data.replica_id, raw_data.request_id, raw_data.prompt_ids)
         if raw_data.event == "on_release":
-            return InflightUpdate("release", raw_data.replica_id, raw_data.request_id)
+            return InflightUpdate(
+                "release",
+                raw_data.replica_id,
+                raw_data.request_id,
+                response_ids=raw_data.response_ids,
+            )
         return None

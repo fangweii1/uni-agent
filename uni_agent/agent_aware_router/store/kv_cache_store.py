@@ -88,6 +88,11 @@ class KVCacheStore:
         with self._lock:
             self._gated_replicas.discard(replica_id)
 
+    def is_replica_gated(self, replica_id: str) -> bool:
+        """Return True while ``replica_id`` is gated for residency rebuild."""
+        with self._lock:
+            return replica_id in self._gated_replicas
+
     def enable_dispatch_estimates(self, replica_id: str) -> None:
         """Discard untrusted residency and allow fresh dispatch estimates and hits.
 

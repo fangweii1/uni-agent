@@ -28,7 +28,7 @@ import msgpack
 
 from ....collectors.parse import KVCacheUpdate, Parser
 from ....collectors.parse.vllm.kv_event import KVCacheEvent
-from ....types import Layer
+from ....types import Layer, StoredBlockEdge
 from ....utils.hash import compute_hash
 
 logger = logging.getLogger(__name__)
@@ -179,6 +179,7 @@ class VLLMKVParser(Parser):
         replica_map = self._replica_map(event.replica_id)
         seed = 0
         local_parent_hash = seed
+        local_parent_str: str | None = None
         if event.parent_block_hash is not None:
             local_parent_str = replica_map.get(event.parent_block_hash)
             if local_parent_str is not None:
@@ -189,6 +190,8 @@ class VLLMKVParser(Parser):
                 return
 
         local_hashes: list[str] = []
+        gpu_edges: list[StoredBlockEdge] = []
+        prev_hash_str = local_parent_str
         for i, block_bytes in enumerate(event.token_ids):
             if i >= len(event.block_hashes):
                 break
@@ -201,9 +204,13 @@ class VLLMKVParser(Parser):
             bh = event.block_hashes[i]
             replica_map[bh] = local_hash_str
             local_hashes.append(local_hash_str)
+            gpu_edges.append(StoredBlockEdge(prev_hash_str, local_hash_str, block_bytes))
             local_parent_hash = local_hash_int  # chain
+            prev_hash_str = local_hash_str
 
         update.add(Layer.GPU, local_hashes)
+        if gpu_edges:
+            update.add_gpu_edges(gpu_edges)
 
     def _on_block_removed(self, event: KVCacheEvent, update: KVCacheUpdate) -> None:
         """Handle BlockRemoved: convert remote hashes to local, fold into update.

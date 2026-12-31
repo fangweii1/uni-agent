@@ -27,7 +27,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from typing import Any
 
-from ...types import InflightUpdate, Layer
+from ...types import InflightUpdate, Layer, StoredBlockEdge
 
 
 @dataclass
@@ -42,6 +42,8 @@ class KVCacheUpdate:
         replica_id: Target endpoint identifier.
         add_blocks: layer → block hashes accumulated to add.
         remove_blocks: layer → block hashes accumulated to remove.
+        stored_gpu_edges: Ordered GPU ``(parent_hash, block_hash, token_bytes)``
+            transitions accumulated from ``BlockStored`` events.
         clear_all: If True, clear all blocks for this node.
         block_size: Block size learned from the first BlockStored (None until then).
     """
@@ -49,12 +51,17 @@ class KVCacheUpdate:
     replica_id: str
     add_blocks: dict[Layer, list[str]] = field(default_factory=dict)
     remove_blocks: dict[Layer, list[str]] = field(default_factory=dict)
+    stored_gpu_edges: list[StoredBlockEdge] = field(default_factory=list)
     clear_all: bool = False
     block_size: int | None = None
 
     def add(self, layer: Layer, block_hashes: list[str]) -> None:
         """Fold stored blocks into ``add_blocks`` under ``layer``."""
         self.add_blocks.setdefault(layer, []).extend(block_hashes)
+
+    def add_gpu_edges(self, edges: list[StoredBlockEdge]) -> None:
+        """Fold GPU ``BlockStored`` parent→child transitions for decode tracking."""
+        self.stored_gpu_edges.extend(edges)
 
     def remove(self, layer: Layer, block_hashes: list[str]) -> None:
         """Fold removed blocks into ``remove_blocks`` under ``layer``."""
@@ -65,6 +72,7 @@ class KVCacheUpdate:
         self.clear_all = True
         self.add_blocks.clear()
         self.remove_blocks.clear()
+        self.stored_gpu_edges.clear()
 
     def set_block_size(self, size: int) -> None:
         """Set the learned block size (first BlockStored wins; set by the parser)."""
